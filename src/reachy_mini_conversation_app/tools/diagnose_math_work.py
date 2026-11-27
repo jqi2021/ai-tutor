@@ -33,8 +33,7 @@ MISTAKE_CATEGORIES = {
         "The student used an incorrect derivative for a trigonometric, exponential, or logarithmic expression."
     ),
     "other_error": (
-        "The primary error does not fit any of the other categories, or the available work is insufficient to "
-        "classify it reliably."
+        "The primary error does not fit any of the other categories."
     ),
 }
 
@@ -73,7 +72,6 @@ async def classify_with_jev(
     problem: str,
     correct_answer: str,
     student_answer: str,
-    student_reasoning: str | None = None,
     clarification_history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Send the student's work directly to the Jev API."""
@@ -88,7 +86,6 @@ async def classify_with_jev(
         f"Problem: {problem}",
         f"Correct answer: {correct_answer}",
         f"Student answer: {student_answer}",
-        f"Student reasoning: {student_reasoning or '(not provided)'}",
         f"Clarification history: {clarification_history or '(none)'}",
     ]
     for line in input_lines:
@@ -101,7 +98,6 @@ async def classify_with_jev(
             "math_problem": problem,
             "correct_answer": correct_answer,
             "student_answer": student_answer,
-            "student_reasoning": student_reasoning or "No reasoning was provided.",
             "clarification_history": clarification_history or [],
         },
         "questions": {
@@ -109,8 +105,8 @@ async def classify_with_jev(
                 "type": "choice",
                 "instructions": (
                     "Classify the primary reason the student's answer is "
-                    "incorrect. Use only the supplied problem, answer, and "
-                    "reasoning."
+                    "incorrect. The student_answer field contains everything "
+                    "the student said, including any reasoning or intermediate steps."
                 ),
                 "criteria": MISTAKE_CATEGORIES,
             }
@@ -147,7 +143,7 @@ async def classify_with_jev(
     result_lines.extend(
         [
             f"Selected category: {answer['choice']}",
-            f"Confidence: {float(answer['confidence']) * 100:.2f}%",
+            f"Top category probability: {top_probability * 100:.2f}%",
             "",
         ]
     )
@@ -157,7 +153,7 @@ async def classify_with_jev(
 
     return {
         "category": answer["choice"],
-        "confidence": float(answer["confidence"]),
+        "top_probability": top_probability,
         "probabilities": probabilities,
         "needs_clarification": top_probability < CONFIDENCE_THRESHOLD,
     }
@@ -213,7 +209,8 @@ class DiagnoseMathWork(Tool):
     description = (
         "Check a student's answer to a configured math problem. If the answer matches the correct answer, return "
         "that it is correct without calling Jev. Otherwise, ask Jev to classify the error and return a probability "
-        "for every predefined category. Student reasoning is optional. On repeated calls, include all previous "
+        "for every predefined category. Put the student's entire initial response, including any reasoning or "
+        "intermediate steps, in student_answer. On repeated calls, include all previous "
         "clarification question-and-answer pairs in order. The result explicitly says whether to ask another "
         "question or advance."
     )
@@ -228,13 +225,9 @@ class DiagnoseMathWork(Tool):
             },
             "student_answer": {
                 "type": "string",
-                "description": "The student's final answer.",
-            },
-            "student_reasoning": {
-                "type": "string",
                 "description": (
-                    "Optional explanation, intermediate steps, or transcribed spoken reasoning. Omit this when the "
-                    "student gives only a final answer."
+                    "Everything the student said in their initial response, including their final answer, explanation, "
+                    "intermediate steps, and spoken reasoning."
                 ),
             },
             "clarification_history": {
@@ -268,8 +261,6 @@ class DiagnoseMathWork(Tool):
         """Validate the inputs and return Jev's mistake classification."""
         problem_number = kwargs.get("problem_number")
         student_answer = str(kwargs.get("student_answer", "")).strip()
-        raw_reasoning = kwargs.get("student_reasoning")
-        student_reasoning = str(raw_reasoning).strip() if raw_reasoning is not None else None
         raw_clarifications = kwargs.get("clarification_history", [])
 
         if not isinstance(problem_number, int) or isinstance(problem_number, bool):
@@ -311,7 +302,6 @@ class DiagnoseMathWork(Tool):
                 problem,
                 correct_answer,
                 student_answer,
-                student_reasoning,
                 clarification_history,
             )
             should_ask_another = result["needs_clarification"] and (clarification_count < MAX_CLARIFICATION_QUESTIONS)

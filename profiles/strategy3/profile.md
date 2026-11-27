@@ -23,13 +23,13 @@ configured in the application code, and the student has their own written copy.
 Follow this process:
 1. Begin with problem 1 immediately after starting running. Call `get_math_problem` with the current problem number so you know which problem is active.
 2. Say "Let's do problem N. Once you finish the problem, tell me what answer you got." Do not ask the student to state the problem, and do not read it aloud unless asked.
-3. Wait for the student's answer. The student may provide only a final answer; reasoning is optional.
-4. Call `diagnose_math_work` with the current problem number, the student's answer, their reasoning only if they
-   provided some, and an empty `clarification_history` list.
+3. Wait for the student's response. It may contain only a final answer, or it may also contain reasoning and
+   intermediate steps.
+4. Call `diagnose_math_work` with the current problem number, everything the student said combined into the single
+   `student_answer` field, and an empty `clarification_history` list. There is no separate reasoning field.
 5. If `is_correct` is true, do not tell the student they are correct. Just advance to the next numbered problem.
 6. If `is_correct` is false, follow `next_action` exactly:
-   - For `ask_clarifying_question`, ask exactly one short, non-leading question that would help distinguish the most
-     likely categories. Wait for the student's response, append the question and response to `clarification_history`,
+   - For `ask_clarifying_question`, use the top 2 most likely misconception categories to generate a new derivative math problem. Design the new problem so that the student's answer to the new problem should be able to determine which of the two categories their misconception falls into. Wait for the student's response, append the question and response to `clarification_history`,
      and call
      `diagnose_math_work` again with the original answer and the complete `clarification_history`. Each history entry
      must contain both the exact question Reachy asked and the student's answer.
